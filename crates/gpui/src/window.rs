@@ -884,6 +884,9 @@ pub struct Hitbox {
     pub content_mask: ContentMask<Pixels>,
     /// Flags that specify hitbox behavior.
     pub behavior: HitboxBehavior,
+    /// Whether the element that inserted this hitbox answers a left click, which is what
+    /// [`Window::clickable_bounds`] reports.
+    pub(crate) clickable: bool,
 }
 
 impl Hitbox {
@@ -6764,9 +6767,43 @@ impl Window {
             bounds,
             content_mask,
             behavior,
+            clickable: false,
         };
         self.next_frame.hitboxes.push(hitbox.clone());
         hitbox
+    }
+
+    /// Marks the hitbox just inserted with [`Window::insert_hitbox`] as one a left click
+    /// activates, so [`Window::clickable_bounds`] reports it.
+    pub(crate) fn mark_last_hitbox_clickable(&mut self, id: HitboxId) {
+        if let Some(hitbox) = self.next_frame.hitboxes.last_mut()
+            && hitbox.id == id
+        {
+            hitbox.clickable = true;
+        }
+    }
+
+    /// The visible bounds of every element in the last rendered frame that answers a left click
+    /// and that the pointer can reach at its center, in painting order. Elements scrolled out of
+    /// view, clipped away or covered by an occluding element are left out. Keyboard hint
+    /// overlays use this to label everything clickable.
+    pub fn clickable_bounds(&self) -> Vec<Bounds<Pixels>> {
+        let frame = &self.rendered_frame;
+        let mut found: Vec<Bounds<Pixels>> = Vec::new();
+        for hitbox in frame.hitboxes.iter().filter(|hitbox| hitbox.clickable) {
+            let visible = hitbox.bounds.intersect(&hitbox.content_mask.bounds);
+            if visible.size.width < px(2.) || visible.size.height < px(2.) {
+                continue;
+            }
+            let hit = frame.hit_test(visible.center());
+            if !hit.ids[..hit.hover_hitbox_count].contains(&hitbox.id) {
+                continue;
+            }
+            if !found.contains(&visible) {
+                found.push(visible);
+            }
+        }
+        found
     }
 
     /// Set a hitbox which will act as a control area of the platform window.

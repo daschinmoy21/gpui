@@ -2487,7 +2487,12 @@ impl Interactivity {
                                 style.overflow_mask(bounds, window.rem_size()),
                                 |window| {
                                     let hitbox = if self.should_insert_hitbox(&style, window, cx) {
-                                        Some(window.insert_hitbox(bounds, self.hitbox_behavior))
+                                        let hitbox =
+                                            window.insert_hitbox(bounds, self.hitbox_behavior);
+                                        if !self.click_listeners.is_empty() {
+                                            window.mark_last_hitbox_clickable(hitbox.id);
+                                        }
+                                        Some(hitbox)
                                     } else {
                                         None
                                     };
